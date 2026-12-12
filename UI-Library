@@ -1,7 +1,7 @@
 --[[
-    HookUI v2.3
-    Fixed: Dropdown Z-Index overlapping
-    Fixed: Groupbox spacing/overlap
+    HookUI v2.4
+    Fixed: Dropdown floating independent of UIListLayout
+    Fixed: Groupbox AutomaticSize glitching
 ]]
 
 local TweenService = game:GetService("TweenService")
@@ -404,7 +404,7 @@ function Window:AddTab(opts)
     local btn = new("TextButton", { Text = "", AutoButtonColor = false, Position = UDim2.fromOffset(10, 10 + (#self.TabButtons) * 44), Size = UDim2.fromOffset(36, 36), BackgroundColor3 = theme.Card, BorderSizePixel = 0, ZIndex = 7 }, { corner(8) })
     btn.Parent = self.Sidebar
     local icon = new("TextLabel", { Text = opts.Icon or opts.Name:sub(1, 1):upper(), Font = FONT_BOLD, TextSize = 16, TextColor3 = theme.Muted, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 8 }); icon.Parent = btn
-    local page = new("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = theme.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, Visible = false, ZIndex = 4 }, {
+    local page = new("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = theme.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, Visible = false, ZIndex = 4, ClipsDescendants = false }, {
         new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
         new("UIPadding", { PaddingTop = UDim.new(0, 14), PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 16), PaddingBottom = UDim.new(0, 14) }),
     })
@@ -534,11 +534,11 @@ function Window:AddTab(opts)
             local valLbl = new("TextLabel", { Text = displayText(), Font = FONT_BOLD, TextSize = 13, TextColor3 = theme.Accent, TextXAlignment = Enum.TextXAlignment.Right, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -34, 0.5, 0), Size = UDim2.fromOffset(120, 20), TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 }); valLbl.Parent = container
             local arrow = new("TextLabel", { Text = "▾", Font = FONT_BOLD, TextSize = 14, TextColor3 = theme.Muted, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(16, 16), ZIndex = 6 }); arrow.Parent = container
             
-            -- POPUP FIX: Parent to page, not container
-            local popup = new("ScrollingFrame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(0, 0), BackgroundColor3 = theme.Card, BorderSizePixel = 0, Visible = false, ZIndex = 1000, ScrollBarThickness = 3, ScrollBarImageColor3 = theme.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ClipsDescendants = true }, {
+            -- FIX: Parent popup to self.Gui so it ignores layout entirely
+            local popup = new("ScrollingFrame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(0, 0), BackgroundColor3 = theme.Card, BorderSizePixel = 0, Visible = false, ZIndex = 5000, ScrollBarThickness = 3, ScrollBarImageColor3 = theme.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ClipsDescendants = true }, {
                 new("UIListLayout", { Padding = UDim.new(0, 2) }), new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }), corner(8), stroke(theme.CardBorder, 1, 0),
             })
-            popup.Parent = page
+            popup.Parent = self.Gui
             
             local open = false; local itemButtons = {}
             local function fire() if opts.Callback then if multi then local list = {}; for k in pairs(selected) do table.insert(list, k) end; pcall(opts.Callback, list) else pcall(opts.Callback, selected) end end; Config._dirty = true end
@@ -548,7 +548,7 @@ function Window:AddTab(opts)
                 local list = type(items) == "function" and items() or items
                 for i, item in ipairs(list) do
                     local isSelected = multi and selected[item] or (not multi and selected == item)
-                    local ib = new("TextButton", { Text = (multi and (isSelected and "☑ " or "☐ ") or "") .. tostring(item), Font = FONT_MED, TextSize = 13, TextColor3 = isSelected and theme.Accent or theme.Text, BackgroundColor3 = isSelected and theme.Input or theme.Card, AutoButtonColor = false, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 28), LayoutOrder = i, ZIndex = 1001 }, { corner(6) })
+                    local ib = new("TextButton", { Text = (multi and (isSelected and "☑ " or "☐ ") or "") .. tostring(item), Font = FONT_MED, TextSize = 13, TextColor3 = isSelected and theme.Accent or theme.Text, BackgroundColor3 = isSelected and theme.Input or theme.Card, AutoButtonColor = false, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 28), LayoutOrder = i, ZIndex = 5001 }, { corner(6) })
                     ib.Parent = popup; table.insert(itemButtons, ib)
                     ib.MouseEnter:Connect(function() if not (multi and selected[item] or (not multi and selected == item)) then tween(ib, 0.1, { BackgroundColor3 = HookUI.CurrentTheme.Input }) end end)
                     ib.MouseLeave:Connect(function() if not (multi and selected[item] or (not multi and selected == item)) then tween(ib, 0.1, { BackgroundColor3 = HookUI.CurrentTheme.Card }) end end)
@@ -560,7 +560,8 @@ function Window:AddTab(opts)
                 open = not open
                 if open then
                     rebuild(); popup.Visible = true
-                    local relPos = container.AbsolutePosition - page.AbsolutePosition + page.CanvasPosition
+                    -- Calculate position relative to ScreenGui
+                    local relPos = container.AbsolutePosition - self.Gui.AbsolutePosition
                     popup.Position = UDim2.fromOffset(relPos.X, relPos.Y + container.AbsoluteSize.Y + 4)
                     popup.Size = UDim2.fromOffset(container.AbsoluteSize.X, 0)
                     local count = type(items) == "function" and #items() or #items
@@ -613,7 +614,7 @@ function Window:AddTab(opts)
             local arrow = new("TextLabel", { Text = open and "▾" or "▸", Font = FONT_BOLD, TextSize = 14, TextColor3 = theme.Muted, BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(16, 36), ZIndex = 7 }); arrow.Parent = topBar
             local lbl = new("TextLabel", { Text = opts.Name or "Groupbox", Font = FONT_BOLD, TextSize = 13, TextColor3 = theme.Text, TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, Position = UDim2.fromOffset(34, 0), Size = UDim2.new(1, -48, 1, 0), ZIndex = 7 }); lbl.Parent = topBar
             
-            -- FIX: Add automatic size and padding to stop overlap
+            -- FIX: Groupbox content sizing and padding
             local contentFrame = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = open, ZIndex = 5 }); contentFrame.Parent = gContainer
             local layout = new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }); layout.Parent = contentFrame
             new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }).Parent = contentFrame
