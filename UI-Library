@@ -1,7 +1,6 @@
 --[[
-    HookUI v2.7
-    Fixed: Groupbox overlapping text issue.
-    Fixed: Dynamic sizing for nested containers.
+    HookUI v2.8
+    Fixed: Groupbox and Tabbox layouts overlapping by applying UIListLayout to containers.
 ]]
 
 local TweenService = game:GetService("TweenService")
@@ -608,13 +607,14 @@ function Window:AddTab(opts)
             opts = opts or {}
             local open = opts.DefaultOpen ~= false
             local gContainer = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = theme.Card, BorderSizePixel = 0, LayoutOrder = nextOrder(), ZIndex = 5 }, { corner(8), stroke(theme.CardBorder, 1, 0.1) }); gContainer.Parent = parentContainer
+            new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }) -- CRITICAL FIX: Force the container to stack elements vertically
             
             local topBar = new("TextButton", { Text = "", Size = UDim2.new(1, 0, 0, 36), BackgroundTransparency = 1, ZIndex = 6 }); topBar.Parent = gContainer
             local arrow = new("TextLabel", { Text = open and "▾" or "▸", Font = FONT_BOLD, TextSize = 14, TextColor3 = theme.Muted, BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(16, 36), ZIndex = 7 }); arrow.Parent = topBar
             local lbl = new("TextLabel", { Text = opts.Name or "Groupbox", Font = FONT_BOLD, TextSize = 13, TextColor3 = theme.Text, TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, Position = UDim2.fromOffset(34, 0), Size = UDim2.new(1, -48, 1, 0), ZIndex = 7 }); lbl.Parent = topBar
             
             local contentFrame = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = open, ZIndex = 5 }); contentFrame.Parent = gContainer
-            local layout = new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }); layout.Parent = contentFrame
+            new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = contentFrame
             new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }).Parent = contentFrame
             
             topBar.MouseButton1Click:Connect(function() open = not open; arrow.Text = open and "▾" or "▸"; contentFrame.Visible = open end)
@@ -626,14 +626,18 @@ function Window:AddTab(opts)
             opts = opts or {}
             local tabs = opts.Tabs or {}
             local tContainer = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = theme.Card, BorderSizePixel = 0, LayoutOrder = nextOrder(), ZIndex = 5 }, { corner(8), stroke(theme.CardBorder, 1, 0.1) }); tContainer.Parent = parentContainer
+            new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }) -- CRITICAL FIX: Force the container to stack elements vertically
+            
             local headBar = new("Frame", { Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, ZIndex = 6 }, { new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }), new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingTop = UDim.new(0, 4) }) }); headBar.Parent = tContainer
             local contentHost = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 5 }); contentHost.Parent = tContainer
+            
             local pages = {}; local buttons = {}; local selectedTab = 1
             local function selectTab(idx) selectedTab = idx; for i, page in ipairs(pages) do page.Visible = (i == idx); local btn = buttons[i]; btn.BackgroundColor3 = (i == idx) and theme.Input or theme.Card; btn.TextColor3 = (i == idx) and theme.Accent or theme.Muted end end
+            
             for i, tabName in ipairs(tabs) do
                 local b = new("TextButton", { Text = tabName, Font = FONT_BOLD, TextSize = 12, TextColor3 = theme.Muted, BackgroundColor3 = theme.Card, AutoButtonColor = false, Size = UDim2.fromOffset(60, 24), LayoutOrder = i, ZIndex = 7 }, { corner(6) }); b.Parent = headBar; table.insert(buttons, b)
                 local pg = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = (i == 1), ZIndex = 5 }); pg.Parent = contentHost; table.insert(pages, pg)
-                local pgLayout = new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }); pgLayout.Parent = pg
+                new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = pg
                 new("UIPadding", { PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }).Parent = pg
                 b.MouseButton1Click:Connect(function() selectTab(i) end)
             end
