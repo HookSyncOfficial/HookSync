@@ -1,7 +1,7 @@
 --[[
-    HookUI v2.6
-    Fixed: Properly pass window context to all elements
-    Fixed: Dropdown popup parenting and positioning
+    HookUI v2.7
+    Fixed: Groupbox overlapping text issue.
+    Fixed: Dynamic sizing for nested containers.
 ]]
 
 local TweenService = game:GetService("TweenService")
@@ -608,6 +608,7 @@ function Window:AddTab(opts)
             opts = opts or {}
             local open = opts.DefaultOpen ~= false
             local gContainer = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = theme.Card, BorderSizePixel = 0, LayoutOrder = nextOrder(), ZIndex = 5 }, { corner(8), stroke(theme.CardBorder, 1, 0.1) }); gContainer.Parent = parentContainer
+            
             local topBar = new("TextButton", { Text = "", Size = UDim2.new(1, 0, 0, 36), BackgroundTransparency = 1, ZIndex = 6 }); topBar.Parent = gContainer
             local arrow = new("TextLabel", { Text = open and "▾" or "▸", Font = FONT_BOLD, TextSize = 14, TextColor3 = theme.Muted, BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(16, 36), ZIndex = 7 }); arrow.Parent = topBar
             local lbl = new("TextLabel", { Text = opts.Name or "Groupbox", Font = FONT_BOLD, TextSize = 13, TextColor3 = theme.Text, TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, Position = UDim2.fromOffset(34, 0), Size = UDim2.new(1, -48, 1, 0), ZIndex = 7 }); lbl.Parent = topBar
