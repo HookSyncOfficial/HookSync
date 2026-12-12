@@ -1,5 +1,7 @@
 --[[
-    HookUI v3.0
+    HookUI v3.1
+    Config.Export(name) now writes HookUI/<name>.txt (executor writefile); Config.ImportFile(name) loads it back.
+    Config.ExportString / Config.Import(str) still work for raw strings.
     Window restyled to match the HookSync loader (sidebar + vector icons + indicator, tab headers,
     particles, minimized bar, intro/close animation). Window options: Title, Subtitle, Width, Height,
     LogoUrl, PoweredBy. Tab options: Name, Icon (emoji / name / rbxassetid), Description.
@@ -485,9 +487,10 @@ end
 local function b64decode(str)
     str = str:gsub("%s", ""); local out = {}; local i = 1
     while i <= #str do
-        local c1 = B64_CHARS:find(str:sub(i, i), 1, true) - 1; local c2 = B64_CHARS:find(str:sub(i + 1, i + 1), 1, true) - 1
+        local function idx(ch) local f = B64_CHARS:find(ch, 1, true); return f and f - 1 or -1 end -- "=" padding / invalid -> -1
+        local c1 = idx(str:sub(i, i)); local c2 = idx(str:sub(i + 1, i + 1))
         if c1 < 0 or c2 < 0 then break end
-        local c3 = B64_CHARS:find(str:sub(i + 2, i + 2), 1, true) - 1; local c4 = B64_CHARS:find(str:sub(i + 3, i + 3), 1, true) - 1
+        local c3 = idx(str:sub(i + 2, i + 2)); local c4 = idx(str:sub(i + 3, i + 3))
         local n = c1 * 262144 + c2 * 4096 + (c3 >= 0 and c3 or 0) * 64 + (c4 >= 0 and c4 or 0)
         table.insert(out, string.char(math.floor(n / 65536) % 256))
         if str:sub(i + 2, i + 2) ~= "=" then table.insert(out, string.char(math.floor(n / 256) % 256)) end
@@ -511,12 +514,35 @@ local function applyPayload(payload)
     if payload.theme and Themes[payload.theme] then setTheme(payload.theme) end
     return true, loaded
 end
-function Config.Export(name)
+function Config.ExportString(name)
     local payload = buildPayload(); if name then payload.name = name end
     local json = HttpService:JSONEncode(payload)
     return EXPORT_PREFIX .. checksum(json) .. ":" .. b64encode(json)
 end
-function Config.Import(str)
+local function exportFileName(name)
+    name = tostring(name or "config"):gsub("%.txt$", ""):gsub("[^%w%-_ ]", "_")
+    if name == "" then name = "config" end
+    return name .. ".txt"
+end
+-- Writes the current config to <Config.Folder>/<name>.txt using the executor's writefile.
+-- Returns: ok (bool), path or error message, export string
+function Config.Export(name)
+    if not writefile then return false, "Executor has no writefile" end
+    if not ensureFolder() then return false, "Filesystem unavailable" end
+    local str = Config.ExportString(name)
+    local path = Config.Folder .. "/" .. exportFileName(name)
+    local ok, err = pcall(writefile, path, str)
+    if not ok then return false, tostring(err) end
+    return true, path, str
+end
+function Config.ListExports()
+    if not ensureFolder() then return {} end
+    local list = {}
+    local ok, files = pcall(function() if listfiles then return listfiles(Config.Folder) end end)
+    if ok and files then for _, f in ipairs(files) do local n = f:match("([^/\\]+)%.txt$"); if n then table.insert(list, n) end end end
+    return list
+end
+local function importString(str)
     if type(str) ~= "string" then return false, "Not a string" end
     str = str:gsub("%s+$", "")
     if str:sub(1, #EXPORT_PREFIX) ~= EXPORT_PREFIX then return false, "Missing HUI: prefix" end
@@ -528,6 +554,21 @@ function Config.Import(str)
     if not ok or type(payload) ~= "table" then return false, "Invalid JSON inside export string" end
     if payload.v and payload.v ~= EXPORT_VERSION then return false, "Unsupported export version: " .. tostring(payload.v) end
     return applyPayload(payload)
+end
+-- Reads <Config.Folder>/<name>.txt (written by Config.Export) and applies it.
+function Config.ImportFile(name)
+    if not (readfile and isfile) then return false, "Executor has no readfile" end
+    local path = Config.Folder .. "/" .. exportFileName(name)
+    if not isfile(path) then return false, "File not found: " .. path end
+    local ok, str = pcall(readfile, path)
+    if not ok then return false, tostring(str) end
+    return importString(str)
+end
+-- Config.Import accepts either an export string ("HUI:...") or the name of an exported .txt file.
+function Config.Import(input)
+    if type(input) ~= "string" then return false, "Not a string" end
+    if input:gsub("^%s+", ""):sub(1, #EXPORT_PREFIX) == EXPORT_PREFIX then return importString(input) end
+    return Config.ImportFile(input)
 end
 HookUI.Config = Config
 
