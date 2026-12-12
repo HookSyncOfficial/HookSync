@@ -1,7 +1,6 @@
 --[[
-    HookUI v2.4
-    Fixed: Dropdown floating independent of UIListLayout
-    Fixed: Groupbox AutomaticSize glitching
+    HookUI v2.5
+    Fixed: Variable scoping inside nested elements (self.Window -> mainWindow)
 ]]
 
 local TweenService = game:GetService("TweenService")
@@ -422,6 +421,9 @@ function Window:AddTab(opts)
 
     local order = 0
     local function nextOrder() order += 1; return order end
+    
+    -- CAPTURE WINDOW HERE
+    local mainWindow = self
 
     local function createElements(parentContainer, depth)
         depth = depth or 0
@@ -434,19 +436,19 @@ function Window:AddTab(opts)
         function elems:AddSection(title)
             local s = new("TextLabel", { Text = title, Font = FONT_BOLD, TextSize = 11, TextColor3 = theme.Muted, TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = nextOrder(), ZIndex = 5 })
             s.Parent = parentContainer
-            self.Window:_registerTheme(function(th) s.TextColor3 = th.Muted end); return s
+            mainWindow:_registerTheme(function(th) s.TextColor3 = th.Muted end); return s
         end
 
         function elems:AddLabel(text)
             local l = new("TextLabel", { Text = text, Font = FONT_MED, TextSize = 14, TextColor3 = theme.Text, TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22), LayoutOrder = nextOrder(), ZIndex = 5 })
             l.Parent = parentContainer
-            self.Window:_registerTheme(function(th) l.TextColor3 = th.Text end); return l
+            mainWindow:_registerTheme(function(th) l.TextColor3 = th.Text end); return l
         end
 
         function elems:AddDivider()
             local d = new("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = theme.CardBorder, BorderSizePixel = 0, LayoutOrder = nextOrder(), ZIndex = 5 })
             d.Parent = parentContainer
-            self.Window:_registerTheme(function(th) d.BackgroundColor3 = th.CardBorder end); return d
+            mainWindow:_registerTheme(function(th) d.BackgroundColor3 = th.CardBorder end); return d
         end
 
         function elems:AddButton(opts)
@@ -456,7 +458,7 @@ function Window:AddTab(opts)
             b.MouseEnter:Connect(function() tween(b, 0.12, { BackgroundColor3 = HookUI.CurrentTheme.Text }) end)
             b.MouseLeave:Connect(function() tween(b, 0.12, { BackgroundColor3 = HookUI.CurrentTheme.Button }) end)
             if opts.Callback then b.MouseButton1Click:Connect(function() pcall(opts.Callback) end) end
-            self.Window:_registerTheme(function(th) b.BackgroundColor3 = th.Button; b.TextColor3 = th.ButtonText end); return { Instance = b }
+            mainWindow:_registerTheme(function(th) b.BackgroundColor3 = th.Button; b.TextColor3 = th.ButtonText end); return { Instance = b }
         end
 
         function elems:AddToggle(opts)
@@ -488,7 +490,7 @@ function Window:AddTab(opts)
             if keybindEnabled then setKeybind(keybind) end
             keyChip.MouseButton1Click:Connect(function() captureKeybind(keyChip, function(bind) setKeybind(bind); keyChip.Text = keybindEnabled and keycodeToString(keybind) or "None" end) end)
             
-            self.Window:_registerTheme(function(th) container.BackgroundColor3 = th.Card; container:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; label.TextColor3 = th.Text; keyChip.BackgroundColor3 = th.Input; keyChip.TextColor3 = th.Muted; paint(value, false) end)
+            mainWindow:_registerTheme(function(th) container.BackgroundColor3 = th.Card; container:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; label.TextColor3 = th.Text; keyChip.BackgroundColor3 = th.Input; keyChip.TextColor3 = th.Muted; paint(value, false) end)
             
             local api = { Instance = container, Set = function(v) setValue(v) end, Get = function() return value end, SetKeybind = setKeybind, GetKeybind = function() return keybind end }
             if opts.SaveId then registerConfig(opts.SaveId, { get = function() return { value = value, keybind = serializeBind(keybind) } end, set = function(data) if type(data) == "table" then if data.value ~= nil then setValue(data.value, true) end; if data.keybind then local b = stringToKeybind(data.keybind); if b then setKeybind(b) end else setKeybind(nil) end else setValue(data, true) end end }) end
@@ -517,7 +519,7 @@ function Window:AddTab(opts)
             valBox.FocusLost:Connect(function(enterPressed) stopEditing(enterPressed) end)
             local escConn = UserInputService.InputBegan:Connect(function(input, gp) if editing and input.KeyCode == Enum.KeyCode.Escape then stopEditing(false) end end)
             container.Destroying:Connect(function() escConn:Disconnect() end)
-            self.Window:_registerTheme(function(th) container.BackgroundColor3 = th.Card; container:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; label.TextColor3 = th.Text; valLbl.TextColor3 = th.Accent; valBox.BackgroundColor3 = th.Input; valBox.TextColor3 = th.Text; boxStroke.Color = th.Accent; barBg.BackgroundColor3 = th.Input; barFill.BackgroundColor3 = th.Accent; knob.BackgroundColor3 = th.Accent end)
+            mainWindow:_registerTheme(function(th) container.BackgroundColor3 = th.Card; container:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; label.TextColor3 = th.Text; valLbl.TextColor3 = th.Accent; valBox.BackgroundColor3 = th.Input; valBox.TextColor3 = th.Text; boxStroke.Color = th.Accent; barBg.BackgroundColor3 = th.Input; barFill.BackgroundColor3 = th.Accent; knob.BackgroundColor3 = th.Accent end)
             local api = { Instance = container, Set = function(v) apply(v, true) end, Get = function() return value end }
             if opts.SaveId then registerConfig(opts.SaveId, { get = function() return value end, set = function(v) apply(tonumber(v) or value, true) end }) end
             return api
@@ -534,11 +536,10 @@ function Window:AddTab(opts)
             local valLbl = new("TextLabel", { Text = displayText(), Font = FONT_BOLD, TextSize = 13, TextColor3 = theme.Accent, TextXAlignment = Enum.TextXAlignment.Right, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -34, 0.5, 0), Size = UDim2.fromOffset(120, 20), TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 }); valLbl.Parent = container
             local arrow = new("TextLabel", { Text = "▾", Font = FONT_BOLD, TextSize = 14, TextColor3 = theme.Muted, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(16, 16), ZIndex = 6 }); arrow.Parent = container
             
-            -- FIX: Parent popup to self.Gui so it ignores layout entirely
             local popup = new("ScrollingFrame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(0, 0), BackgroundColor3 = theme.Card, BorderSizePixel = 0, Visible = false, ZIndex = 5000, ScrollBarThickness = 3, ScrollBarImageColor3 = theme.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ClipsDescendants = true }, {
                 new("UIListLayout", { Padding = UDim.new(0, 2) }), new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }), corner(8), stroke(theme.CardBorder, 1, 0),
             })
-            popup.Parent = self.Gui
+            popup.Parent = mainWindow.Gui
             
             local open = false; local itemButtons = {}
             local function fire() if opts.Callback then if multi then local list = {}; for k in pairs(selected) do table.insert(list, k) end; pcall(opts.Callback, list) else pcall(opts.Callback, selected) end end; Config._dirty = true end
@@ -560,8 +561,7 @@ function Window:AddTab(opts)
                 open = not open
                 if open then
                     rebuild(); popup.Visible = true
-                    -- Calculate position relative to ScreenGui
-                    local relPos = container.AbsolutePosition - self.Gui.AbsolutePosition
+                    local relPos = container.AbsolutePosition - mainWindow.Gui.AbsolutePosition
                     popup.Position = UDim2.fromOffset(relPos.X, relPos.Y + container.AbsoluteSize.Y + 4)
                     popup.Size = UDim2.fromOffset(container.AbsoluteSize.X, 0)
                     local count = type(items) == "function" and #items() or #items
@@ -569,7 +569,7 @@ function Window:AddTab(opts)
                 else tween(popup, 0.15, { Size = UDim2.fromOffset(container.AbsoluteSize.X, 0) }); task.delay(0.15, function() popup.Visible = false end) end
             end
             container.InputBegan:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then toggleOpen() end end)
-            self.Window:_registerTheme(function(th) container.BackgroundColor3 = th.Card; container:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; label.TextColor3 = th.Text; valLbl.TextColor3 = th.Accent; arrow.TextColor3 = th.Muted; popup.BackgroundColor3 = th.Card; popup:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; popup.ScrollBarImageColor3 = th.Accent; rebuild() end)
+            mainWindow:_registerTheme(function(th) container.BackgroundColor3 = th.Card; container:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; label.TextColor3 = th.Text; valLbl.TextColor3 = th.Accent; arrow.TextColor3 = th.Muted; popup.BackgroundColor3 = th.Card; popup:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; popup.ScrollBarImageColor3 = th.Accent; rebuild() end)
             local api = { Instance = container, Refresh = rebuild, Set = function(v) if multi then selected = {}; if type(v) == "table" then for _, x in ipairs(v) do selected[x] = true end end else selected = v end; valLbl.Text = displayText(); rebuild(); fire() end, Get = function() if multi then local t = {}; for k in pairs(selected) do table.insert(t, k) end; return t end return selected end }
             if opts.SaveId then registerConfig(opts.SaveId, { get = function() if multi then local t = {}; for k in pairs(selected) do table.insert(t, k) end; return t end return selected end, set = function(v) api.Set(v) end }) end
             return api
@@ -584,7 +584,7 @@ function Window:AddTab(opts)
             local box = new("TextBox", { Text = opts.Default or "", PlaceholderText = opts.Placeholder or "", PlaceholderColor3 = theme.Muted, Font = FONT_MED, TextSize = 13, TextColor3 = theme.Text, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, BackgroundTransparency = 1, Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -16, 1, 0), ZIndex = 7 }); box.Parent = inputFrame
             box.Focused:Connect(function() tween(inputStroke, 0.15, { Color = HookUI.CurrentTheme.Accent }) end)
             box.FocusLost:Connect(function() tween(inputStroke, 0.15, { Color = HookUI.CurrentTheme.InputBorder }); if opts.Callback then pcall(opts.Callback, box.Text) end; Config._dirty = true end)
-            self.Window:_registerTheme(function(th) container.BackgroundColor3 = th.Card; container:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; label.TextColor3 = th.Label; inputFrame.BackgroundColor3 = th.Input; inputStroke.Color = th.InputBorder; box.TextColor3 = th.Text; box.PlaceholderColor3 = th.Muted end)
+            mainWindow:_registerTheme(function(th) container.BackgroundColor3 = th.Card; container:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; label.TextColor3 = th.Label; inputFrame.BackgroundColor3 = th.Input; inputStroke.Color = th.InputBorder; box.TextColor3 = th.Text; box.PlaceholderColor3 = th.Muted end)
             local api = { Instance = container, Set = function(v) box.Text = tostring(v) end, Get = function() return box.Text end }
             if opts.SaveId then registerConfig(opts.SaveId, { get = function() return box.Text end, set = function(v) box.Text = tostring(v) end }) end
             return api
@@ -600,7 +600,7 @@ function Window:AddTab(opts)
             local function setKeybind(bind) keybind = bind; chip.Text = bind and keycodeToString(bind) or "None"; if unregister then unregister(); unregister = nil end; if bind then unregister = registerKeybind({ bind = bind, bindType = bindTypeOf(bind), enabled = true, callback = function() if opts.Callback then pcall(opts.Callback, bind) end end }) end; Config._dirty = true end
             if keybind then setKeybind(keybind) end
             chip.MouseButton1Click:Connect(function() captureKeybind(chip, function(bind) setKeybind(bind); chip.Text = bind and keycodeToString(bind) or "None" end) end)
-            self.Window:_registerTheme(function(th) container.BackgroundColor3 = th.Card; container:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; label.TextColor3 = th.Text; chip.BackgroundColor3 = th.Input; chip.TextColor3 = th.Accent end)
+            mainWindow:_registerTheme(function(th) container.BackgroundColor3 = th.Card; container:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; label.TextColor3 = th.Text; chip.BackgroundColor3 = th.Input; chip.TextColor3 = th.Accent end)
             local api = { Instance = container, Set = setKeybind, Get = function() return keybind end }
             if opts.SaveId then registerConfig(opts.SaveId, { get = function() return serializeBind(keybind) end, set = function(v) if not v then setKeybind(nil); return end; local b = stringToKeybind(v); if b then setKeybind(b) end end }) end
             return api
@@ -614,13 +614,12 @@ function Window:AddTab(opts)
             local arrow = new("TextLabel", { Text = open and "▾" or "▸", Font = FONT_BOLD, TextSize = 14, TextColor3 = theme.Muted, BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(16, 36), ZIndex = 7 }); arrow.Parent = topBar
             local lbl = new("TextLabel", { Text = opts.Name or "Groupbox", Font = FONT_BOLD, TextSize = 13, TextColor3 = theme.Text, TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, Position = UDim2.fromOffset(34, 0), Size = UDim2.new(1, -48, 1, 0), ZIndex = 7 }); lbl.Parent = topBar
             
-            -- FIX: Groupbox content sizing and padding
             local contentFrame = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = open, ZIndex = 5 }); contentFrame.Parent = gContainer
             local layout = new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }); layout.Parent = contentFrame
             new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }).Parent = contentFrame
             
             topBar.MouseButton1Click:Connect(function() open = not open; arrow.Text = open and "▾" or "▸"; contentFrame.Visible = open end)
-            self.Window:_registerTheme(function(th) gContainer.BackgroundColor3 = th.Card; gContainer:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; arrow.TextColor3 = th.Muted; lbl.TextColor3 = th.Text end)
+            mainWindow:_registerTheme(function(th) gContainer.BackgroundColor3 = th.Card; gContainer:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; arrow.TextColor3 = th.Muted; lbl.TextColor3 = th.Text end)
             return createElements(contentFrame, depth + 1)
         end
 
@@ -639,7 +638,7 @@ function Window:AddTab(opts)
                 new("UIPadding", { PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }).Parent = pg
                 b.MouseButton1Click:Connect(function() selectTab(i) end)
             end
-            self.Window:_registerTheme(function(th) tContainer.BackgroundColor3 = th.Card; tContainer:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; for i, btn in ipairs(buttons) do btn.BackgroundColor3 = (i == selectedTab) and th.Input or th.Card; btn.TextColor3 = (i == selectedTab) and th.Accent or th.Muted end end)
+            mainWindow:_registerTheme(function(th) tContainer.BackgroundColor3 = th.Card; tContainer:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; for i, btn in ipairs(buttons) do btn.BackgroundColor3 = (i == selectedTab) and th.Input or th.Card; btn.TextColor3 = (i == selectedTab) and th.Accent or th.Muted end end)
             local tabApi = {}
             for i, tabName in ipairs(tabs) do tabApi[tabName] = createElements(pages[i], depth + 1) end
             return tabApi
