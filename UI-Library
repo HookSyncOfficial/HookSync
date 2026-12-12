@@ -93,17 +93,19 @@ local MOUSE_KEYS = { [Enum.UserInputType.MouseButton1] = "Mouse1", [Enum.UserInp
 local MOUSE_BY_NAME = {}
 for ut, n in pairs(MOUSE_KEYS) do MOUSE_BY_NAME[n] = ut end
 
+local KEY_SHORT = { LeftShift = "LShift", RightShift = "RShift", LeftControl = "LCtrl", RightControl = "RCtrl", LeftAlt = "LAlt", RightAlt = "RAlt", Return = "Enter", CapsLock = "Caps", Backspace = "Bksp", Escape = "Esc" }
 local function keycodeToString(bind)
     if not bind then return "None" end
     if bind == Enum.KeyCode.Unknown then return "None" end
     if MOUSE_KEYS[bind] then return MOUSE_KEYS[bind] end
-    return KEY_NAMES[bind] or tostring(bind)
+    local n = KEY_NAMES[bind] or tostring(bind)
+    return KEY_SHORT[n] or n
 end
 local function stringToKeybind(s)
     if not s or s == "" then return nil end
     if MOUSE_BY_NAME[s] then return MOUSE_BY_NAME[s] end
-    if s:sub(1, 11) == "MouseButton" then local ut = Enum.UserInputType[s]; if ut and MOUSE_KEYS[ut] then return ut end end
-    local kc = Enum.KeyCode[s]; if kc then return kc end
+    if s:sub(1, 11) == "MouseButton" then local ok, ut = pcall(function() return Enum.UserInputType[s] end); if ok and ut and MOUSE_KEYS[ut] then return ut end; return nil end
+    local ok, kc = pcall(function() return Enum.KeyCode[s] end); if ok and kc then return kc end
     return nil
 end
 local function bindTypeOf(bind) if MOUSE_KEYS[bind] then return "Mouse" end return "KeyCode" end
@@ -133,16 +135,22 @@ HookUI.OnThemeChanged = onThemeChanged
 
 local keybindRegistry = {}
 local keybindListening = false
+local keybindCapturing = false
 local function ensureKeybindListener()
     if keybindListening then return end
     keybindListening = true
     UserInputService.InputBegan:Connect(function(input, gp)
-        if gp then return end
+        if keybindCapturing then return end                       -- don't trigger binds while rebinding
+        if UserInputService:GetFocusedTextBox() then return end   -- typing in a textbox
         for _, entry in ipairs(keybindRegistry) do
             if not entry.enabled then continue end
             local matched = false
-            if entry.bindType == "KeyCode" and input.UserInputType == Enum.UserInputType.Keyboard then matched = entry.bind == input.KeyCode
-            elseif entry.bindType == "Mouse" and input.UserInputType == entry.bind then matched = true end
+            if entry.bindType == "KeyCode" then
+                -- keyboard binds ignore gameProcessed (the game sinks many keys); only textbox focus blocks them
+                matched = input.UserInputType == Enum.UserInputType.Keyboard and entry.bind == input.KeyCode
+            elseif entry.bindType == "Mouse" then
+                matched = (not gp) and input.UserInputType == entry.bind   -- clicks on UI don't count
+            end
             if matched then pcall(entry.callback) end
         end
     end)
@@ -152,16 +160,35 @@ local function registerKeybind(entry)
     table.insert(keybindRegistry, entry)
     return function() for i, v in ipairs(keybindRegistry) do if v == entry then table.remove(keybindRegistry, i); break end end end
 end
+local activeCapture
 local function captureKeybind(chip, onCaptured)
+    if activeCapture then activeCapture.cancel() end
     local originalText = chip.Text; chip.Text = "..."
-    local conn = UserInputService.InputBegan:Connect(function(input, gp)
-        if gp then return end
+    local finished, conn = false, nil
+    local handle
+    local function finish()
+        if finished then return false end
+        finished = true; keybindCapturing = false
+        if conn then conn:Disconnect() end
+        if activeCapture == handle then activeCapture = nil end
+        return true
+    end
+    handle = { cancel = function() if finish() then chip.Text = originalText end end }
+    activeCapture = handle; keybindCapturing = true
+    conn = UserInputService.InputBegan:Connect(function(input, gp)
         if input.UserInputType == Enum.UserInputType.Keyboard then
+            -- keyboard capture ignores gameProcessed so keys the game sinks can still be chosen
+            if input.KeyCode == Enum.KeyCode.Unknown then return end
+            if input.KeyCode == Enum.KeyCode.Escape then handle.cancel(); return end
+            if not finish() then return end
             if input.KeyCode == Enum.KeyCode.Backspace or input.KeyCode == Enum.KeyCode.Delete then onCaptured(nil) else onCaptured(input.KeyCode) end
-            conn:Disconnect()
-        elseif MOUSE_KEYS[input.UserInputType] then onCaptured(input.UserInputType); conn:Disconnect() end
+        elseif MOUSE_KEYS[input.UserInputType] then
+            if gp then return end   -- ignore clicks on UI
+            if not finish() then return end
+            onCaptured(input.UserInputType)
+        end
     end)
-    task.delay(6, function() if conn.Connected then conn:Disconnect(); chip.Text = originalText end end)
+    task.delay(6, function() handle.cancel() end)
 end
 
 -- ============================================================
@@ -210,6 +237,12 @@ function Config.Delete(name)
     local file = Config.Folder .. "/" .. name .. ".json"
     if isfile(file) then return pcall(delfile, file) end
     return false
+end
+function Config.QueueSave()
+    Config._dirty = true
+    if not Config._autosaveThread or Config._saveQueued then return end
+    Config._saveQueued = true
+    task.delay(1, function() Config._saveQueued = false; if Config._dirty then Config.Save("autosave") end end)
 end
 function Config.StartAutosave()
     if Config._autosaveThread or Config.AutosaveInterval <= 0 then return end
@@ -462,9 +495,10 @@ function Window:AddTab(opts)
         function elems:AddToggle(opts)
             opts = opts or {}
             local value = opts.Default == true; local keybind = opts.KeybindDefault; local keybindEnabled = keybind ~= nil
+            local keybindAllowed = keybindEnabled or opts.Keybind == true
             local container = makeCard(36)
             local label = new("TextLabel", { Text = opts.Text or "Toggle", Font = FONT_MED, TextSize = 14, TextColor3 = theme.Text, TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -150, 1, 0), ZIndex = 6 }); label.Parent = container
-            local keyChip = new("TextButton", { Text = keybindEnabled and keycodeToString(keybind) or "", Font = FONT_BOLD, TextSize = 11, TextColor3 = theme.Muted, BackgroundColor3 = theme.Input, AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -62, 0.5, 0), Size = UDim2.fromOffset(48, 22), Visible = keybindEnabled, ZIndex = 6 }, { corner(6) }); keyChip.Parent = container
+            local keyChip = new("TextButton", { Text = keybindEnabled and keycodeToString(keybind) or "", Font = FONT_BOLD, TextSize = 11, TextColor3 = theme.Muted, BackgroundColor3 = theme.Input, AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -62, 0.5, 0), Size = UDim2.fromOffset(48, 22), Visible = keybindAllowed, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 }, { corner(6) }); keyChip.Parent = container
             local track = new("TextButton", { Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(40, 22), ZIndex = 6, BackgroundColor3 = value and theme.Accent or theme.ToggleOff }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) }); track.Parent = container
             local knob = new("Frame", { Position = value and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = value and Color3.new(1, 1, 1) or theme.ToggleKnob, BorderSizePixel = 0, ZIndex = 7 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) }); knob.Parent = track
             
@@ -480,13 +514,13 @@ function Window:AddTab(opts)
             
             local unregister
             local function setKeybind(bind)
-                keybind = bind; keybindEnabled = bind ~= nil; keyChip.Visible = keybindEnabled; keyChip.Text = keybindEnabled and keycodeToString(bind) or ""
+                keybind = bind; keybindEnabled = bind ~= nil; keybindAllowed = keybindAllowed or keybindEnabled; keyChip.Visible = keybindAllowed; keyChip.Text = keycodeToString(bind)
                 if unregister then unregister(); unregister = nil end
-                if keybindEnabled then unregister = registerKeybind({ bind = bind, bindType = bindTypeOf(bind), enabled = true, callback = function() setValue(not value); if opts.KeybindCallback then pcall(opts.KeybindCallback, not value) end end }) end
+                if keybindEnabled then unregister = registerKeybind({ bind = bind, bindType = bindTypeOf(bind), enabled = true, callback = function() setValue(not value); if opts.KeybindCallback then pcall(opts.KeybindCallback, value) end end }) end
                 Config._dirty = true
             end
             if keybindEnabled then setKeybind(keybind) end
-            keyChip.MouseButton1Click:Connect(function() captureKeybind(keyChip, function(bind) setKeybind(bind); keyChip.Text = keybindEnabled and keycodeToString(keybind) or "None" end) end)
+            keyChip.MouseButton1Click:Connect(function() captureKeybind(keyChip, function(bind) setKeybind(bind); Config.QueueSave() end) end)
             
             window:_registerTheme(function(th) container.BackgroundColor3 = th.Card; container:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; label.TextColor3 = th.Text; keyChip.BackgroundColor3 = th.Input; keyChip.TextColor3 = th.Muted; paint(value, false) end)
             
@@ -597,7 +631,7 @@ function Window:AddTab(opts)
             local unregister
             local function setKeybind(bind) keybind = bind; chip.Text = bind and keycodeToString(bind) or "None"; if unregister then unregister(); unregister = nil end; if bind then unregister = registerKeybind({ bind = bind, bindType = bindTypeOf(bind), enabled = true, callback = function() if opts.Callback then pcall(opts.Callback, bind) end end }) end; Config._dirty = true end
             if keybind then setKeybind(keybind) end
-            chip.MouseButton1Click:Connect(function() captureKeybind(chip, function(bind) setKeybind(bind); chip.Text = bind and keycodeToString(bind) or "None" end) end)
+            chip.MouseButton1Click:Connect(function() captureKeybind(chip, function(bind) setKeybind(bind); Config.QueueSave() end) end)
             window:_registerTheme(function(th) container.BackgroundColor3 = th.Card; container:FindFirstChildOfClass("UIStroke").Color = th.CardBorder; label.TextColor3 = th.Text; chip.BackgroundColor3 = th.Input; chip.TextColor3 = th.Accent end)
             local api = { Instance = container, Set = setKeybind, Get = function() return keybind end }
             if opts.SaveId then registerConfig(opts.SaveId, { get = function() return serializeBind(keybind) end, set = function(v) if not v then setKeybind(nil); return end; local b = stringToKeybind(v); if b then setKeybind(b) end end }) end
