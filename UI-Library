@@ -28,13 +28,10 @@ local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 
-local env = {}
-pcall(function()
-	env = getgenv()
-end)
+local env = getgenv()
 
 if type(env.HookSyncUI) == "table" and type(env.HookSyncUI.Destroy) == "function" then
-	pcall(env.HookSyncUI.Destroy, env.HookSyncUI)
+	env.HookSyncUI.Destroy(env.HookSyncUI)
 end
 
 local C = {
@@ -182,21 +179,15 @@ local function fire(cb, ...)
 	if type(cb) ~= "function" then
 		return
 	end
-	task.spawn(function(...)
-		pcall(cb, ...)
-	end, ...)
+	task.spawn(cb, ...)
 end
 
 local function getParent()
-	local ok, ui = pcall(function()
-		return gethui and gethui()
-	end)
-	if ok and ui then
+	local ui = gethui and gethui()
+	if ui then
 		return ui
 	end
-	if pcall(function()
-		return CoreGui.Name
-	end) then
+	if CoreGui.Name then
 		return CoreGui
 	end
 	return Players.LocalPlayer:WaitForChild("PlayerGui")
@@ -205,13 +196,8 @@ end
 local function guiOffset()
 	local gui, cam = UI._gui, workspace.CurrentCamera
 	if gui and cam then
-		local ok, off = pcall(function()
-			local vs, sz = cam.ViewportSize, gui.AbsoluteSize
-			return Vector2.new(math.max(vs.X - sz.X, 0), math.max(vs.Y - sz.Y, 0))
-		end)
-		if ok and off then
-			return off
-		end
+		local vs, sz = cam.ViewportSize, gui.AbsoluteSize
+		return Vector2.new(math.max(vs.X - sz.X, 0), math.max(vs.Y - sz.Y, 0))
 	end
 	return Vector2.new(0, 0)
 end
@@ -357,17 +343,14 @@ local function validImage(data)
 end
 
 local function downloadImage(url)
-	local body
-	pcall(function()
-		body = game:HttpGet(url)
-	end)
+	local body = game:HttpGet(url)
 	if validImage(body) then
 		return body
 	end
 	local req = (syn and syn.request) or http_request or request or (http and http.request)
 	if req then
-		local ok, res = pcall(req, { Url = url, Method = "GET" })
-		if ok and res and validImage(res.Body) then
+		local res = req({ Url = url, Method = "GET" })
+		if res and validImage(res.Body) then
 			return res.Body
 		end
 	end
@@ -381,16 +364,11 @@ local function fetchLogo(url, callback)
 	task.spawn(function()
 		local file = "hooksync_" .. (url:match("[^/]+$") or "logo.png")
 		local function fromFile()
-			local ok, asset = pcall(function()
-				if isfile(file) then
-					if validImage(readfile(file)) then
-						return getcustomasset(file)
-					end
-					pcall(delfile, file)
+			if isfile(file) then
+				if validImage(readfile(file)) then
+					return getcustomasset(file)
 				end
-			end)
-			if ok and asset and asset ~= "" then
-				return asset
+				delfile(file)
 			end
 			return nil
 		end
@@ -402,7 +380,7 @@ local function fetchLogo(url, callback)
 					u = "https://wsrv.nl/?url=" .. HttpService:UrlEncode(url) .. "&output=png"
 				end
 				local data = downloadImage(u)
-				if data and pcall(writefile, file, data) then
+				if data and writefile(file, data) then
 					asset = fromFile()
 					if asset then
 						break
@@ -412,7 +390,7 @@ local function fetchLogo(url, callback)
 			end
 		end
 		if asset then
-			pcall(callback, asset)
+			callback(asset)
 		end
 	end)
 end
@@ -567,7 +545,7 @@ function UI:_queuePalette()
 			recolor(self._gui, map)
 		end
 		for _, fn in ipairs(self._themeHooks) do
-			pcall(fn)
+			fn()
 		end
 	end)
 end
@@ -756,7 +734,7 @@ function UI:_markBinds()
 			s:Refresh()
 		end
 		if self._rebuildBinds and not self._destroyed then
-			pcall(self._rebuildBinds)
+			self._rebuildBinds()
 		end
 	end)
 end
@@ -969,9 +947,7 @@ end
 
 local function closeCtx()
 	if UI._ctx then
-		pcall(function()
-			UI._ctx:Destroy()
-		end)
+		UI._ctx:Destroy()
 		UI._ctx = nil
 	end
 end
@@ -1896,7 +1872,7 @@ function Section:AddToggle(opts)
 	end)
 
 	if type(opts.Settings) == "function" then
-		pcall(opts.Settings, el:AddSettings())
+		opts.Settings(el:AddSettings())
 	end
 	return el
 end
@@ -2825,14 +2801,10 @@ function UI:CreateWindow(opts)
 		DisplayOrder = 50,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	})
-	pcall(function()
-		gui.ScreenInsets = Enum.ScreenInsets.None
-	end)
-	pcall(function()
-		if syn and syn.protect_gui then
-			syn.protect_gui(gui)
-		end
-	end)
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	if syn and syn.protect_gui then
+		syn.protect_gui(gui)
+	end
 
 	local win = setmetatable({ Tabs = {}, Gui = gui, Visible = true }, Window)
 	self.Window = win
@@ -3476,10 +3448,8 @@ function UI:CreateWindow(opts)
 
 	local fps, ping, frames, lastTick = 60, 0, 0, os.clock()
 	local function readPing()
-		local ok, v = pcall(function()
-			return Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
-		end)
-		return ok and math.floor(v + 0.5) or 0
+		local v = Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+		return math.floor(v + 0.5)
 	end
 
 	local wm = frame({
@@ -3620,7 +3590,6 @@ function UI:CreateWindow(opts)
 	self._rebuildBinds = rebuildBinds
 	rebuildBinds()
 
-	-- UI-only stub methods for settings persistence
 	function UI:GetSetting(key, default)
 		if self._settings and self._settings[key] ~= nil then
 			return self._settings[key]
@@ -3633,7 +3602,6 @@ function UI:CreateWindow(opts)
 	end
 	UI._settings = {}
 
-	-- Notifications
 	function win:Notify(opts)
 		opts = opts or {}
 		local title = opts.Title or "Notification"
@@ -3691,15 +3659,11 @@ function UI:Destroy()
 	end
 	self._destroyed = true
 	for _, c in ipairs(self._conns) do
-		pcall(function()
-			c:Disconnect()
-		end)
+		c:Disconnect()
 	end
 	self._conns = {}
 	if self._gui then
-		pcall(function()
-			self._gui:Destroy()
-		end)
+		self._gui:Destroy()
 		self._gui = nil
 	end
 	if self.Window then
@@ -3714,31 +3678,23 @@ function UI:Destroy()
 end
 
 function UI:Unload()
-	pcall(function()
-		if env.HookSyncUI then
-			env.HookSyncUI:Destroy()
-		end
-	end)
+	if env.HookSyncUI then
+		env.HookSyncUI:Destroy()
+	end
 	self:Destroy()
-	pcall(function()
-		shared.HookSync = nil
-	end)
+	shared.HookSync = nil
 end
 
 function UI:SetHudLocked(v)
 	self._hudLocked = v == true
 end
 
--- Expose the UI globally
 env.HookSyncUI = UI
 shared.HookSync = HookSync
 
--- UI-only mode: no game functionality is loaded
--- Use UI:CreateWindow() and build your own tabs/sections
-
 local function unload()
 	if UI and not UI._destroyed then
-		pcall(UI.Unload, UI)
+		UI.Unload(UI)
 	end
 end
 
