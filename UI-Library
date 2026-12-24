@@ -3693,7 +3693,7 @@ env.HookSyncUI = UI
 shared.HookSync = HookSync
 HookSync.UI = UI
 return UI
-end
+end)
 
 local function unload()
 	if UI and not UI._destroyed then
