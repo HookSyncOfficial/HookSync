@@ -3700,4 +3700,8 @@ end
 
 HookSync.unload = unload
 
+HookSync.UI = UI
+shared.HookSync = HookSync
+env.HookSyncUI = UI
+
 return UI
